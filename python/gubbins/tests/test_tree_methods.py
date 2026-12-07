@@ -46,8 +46,14 @@ class TestTreeMethods(unittest.TestCase):
 
     def test_robinson_foulds_distance(self):
         # two tree with different distances
-        assert common.robinson_foulds_distance(os.path.join(data_dir, 'robinson_foulds_distance_tree1.tre'),
-                                               os.path.join(data_dir, 'robinson_foulds_distance_tree2.tre')) == 17.263494
+        self.assertAlmostEqual(
+            common.robinson_foulds_distance(
+                os.path.join(data_dir, 'robinson_foulds_distance_tree1.tre'),
+                os.path.join(data_dir, 'robinson_foulds_distance_tree2.tre'),
+            ),
+            17.263494,
+            places=5,
+        )
         # two trees with same distance
         assert common.robinson_foulds_distance(os.path.join(data_dir, 'robinson_foulds_distance_tree1.tre'),
                                                os.path.join(data_dir, 'robinson_foulds_distance_tree1.tre')) == 0

@@ -38,6 +38,7 @@ void create_phylip_of_snp_sites(char filename[], int number_of_snps, char ** bas
 	char extension[8] = {".phylip"};
 	concat_strings_created_with_malloc(base_filename,extension);
 	fasta_file_pointer = fopen(base_filename, "w");
+	setvbuf(fasta_file_pointer, NULL, _IOFBF, 1 << 20);
 	
 	int number_of_leaves = number_of_samples;
 	for(sample_counter=0; sample_counter< number_of_samples; sample_counter++)
@@ -50,6 +51,7 @@ void create_phylip_of_snp_sites(char filename[], int number_of_snps, char ** bas
 	
 	fprintf( fasta_file_pointer, "%d %d\n", number_of_leaves, number_of_snps);
 	
+	char *row_buf = (char *)malloc((size_t)number_of_snps + 2);
 	for(sample_counter=0; sample_counter< number_of_samples; sample_counter++)
 	{
 		// sequence_name can be more than 10 (relaxed phylip format) and contain [\w\s]
@@ -62,10 +64,12 @@ void create_phylip_of_snp_sites(char filename[], int number_of_snps, char ** bas
 		
 		for(snp_counter=0; snp_counter< number_of_snps; snp_counter++)
 		{
-			fprintf( fasta_file_pointer, "%c", bases_for_snps[snp_counter][sample_counter]);
+			row_buf[snp_counter] = bases_for_snps[snp_counter][sample_counter];
 		}
-		fprintf( fasta_file_pointer, "\n");
+		row_buf[number_of_snps] = '\n';
+		fwrite(row_buf, 1, (size_t)number_of_snps + 1, fasta_file_pointer);
 	}
+	free(row_buf);
     fclose(fasta_file_pointer);
     free(base_filename);
 }

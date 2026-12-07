@@ -206,8 +206,7 @@ int main (int argc, char ** argv)
     }
     else
     {
-        generate_snp_sites(multi_fasta_filename, 0, ".gaps");
-        generate_snp_sites(multi_fasta_filename, 1, "");
+        generate_both_snp_sites(multi_fasta_filename);
     }
 
     exit(EXIT_SUCCESS);

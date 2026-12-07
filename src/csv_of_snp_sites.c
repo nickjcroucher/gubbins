@@ -31,9 +31,9 @@ typedef struct {
 } indexed_pattern;
 
 int qrcmp(const void *x, const void *y) {
-    const indexed_pattern pattern_x = *(indexed_pattern *)x;
-    const indexed_pattern pattern_y = *(indexed_pattern *)y;
-    return (strcmp(pattern_x.pattern,pattern_y.pattern));
+    const indexed_pattern *pattern_x = (const indexed_pattern *)x;
+    const indexed_pattern *pattern_y = (const indexed_pattern *)y;
+    return strcmp(pattern_x->pattern, pattern_y->pattern);
 }
 
 char * generate_file_name(char prefix[], char suffix[]) {

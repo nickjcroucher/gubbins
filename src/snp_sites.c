@@ -21,7 +21,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include <regex.h>
+#include <zlib.h>
+#include "kseq.h"
 #include "vcf.h"
 #include "alignment_file.h"
 #include "snp_sites.h"
@@ -30,6 +33,170 @@
 #include "string_cat.h"
 #include "fasta_of_snp_sites.h"
 #include "csv_of_snp_sites.h"
+
+KSEQ_INIT(gzFile, gzread)
+
+static inline unsigned char upper_no_n(unsigned char c)
+{
+	if (c >= 'a' && c <= 'z') c -= 32;
+	if (c == 'N') c = '-';
+	return c;
+}
+
+int generate_both_snp_sites(char filename[])
+{
+	gzFile fp = gzopen(filename, "r");
+	if (!fp)
+	{
+		fprintf(stderr, "Cannot open file '%s'\n", filename);
+		exit(EXIT_FAILURE);
+	}
+	kseq_t *seq = kseq_init(fp);
+
+	int l = kseq_read(seq);
+	if (l < 0)
+	{
+		kseq_destroy(seq);
+		gzclose(fp);
+		return 0;
+	}
+
+	int length_of_genome = (int)seq->seq.l;
+	char *ref_gaps = (char *)malloc((size_t)(length_of_genome + 1));
+	char *ref_nogaps = (char *)malloc((size_t)(length_of_genome + 1));
+
+	int cap_samples = 64;
+	int number_of_samples = 0;
+	char **sequence_names = (char **)malloc((size_t)cap_samples * sizeof(char *));
+
+	sequence_names[number_of_samples] = (char *)calloc(MAX_SAMPLE_NAME_SIZE, sizeof(char));
+	size_t nlen = strlen(seq->name.s);
+	if (nlen >= MAX_SAMPLE_NAME_SIZE) nlen = MAX_SAMPLE_NAME_SIZE - 1;
+	memcpy(sequence_names[number_of_samples], seq->name.s, nlen);
+	sequence_names[number_of_samples][nlen] = '\0';
+	number_of_samples++;
+
+	const char *s0 = seq->seq.s;
+	for (int i = 0; i < length_of_genome; i++)
+	{
+		unsigned char b = upper_no_n((unsigned char)s0[i]);
+		ref_gaps[i] = (char)b;
+		ref_nogaps[i] = (char)b;
+	}
+	ref_gaps[length_of_genome] = '\0';
+	ref_nogaps[length_of_genome] = '\0';
+
+	int num_snps_gaps = 0;
+	int num_snps_nogaps = 0;
+
+	while ((l = kseq_read(seq)) >= 0)
+	{
+		if (number_of_samples >= cap_samples)
+		{
+			cap_samples *= 2;
+			sequence_names = (char **)realloc(sequence_names, (size_t)cap_samples * sizeof(char *));
+		}
+		sequence_names[number_of_samples] = (char *)calloc(MAX_SAMPLE_NAME_SIZE, sizeof(char));
+		nlen = strlen(seq->name.s);
+		if (nlen >= MAX_SAMPLE_NAME_SIZE) nlen = MAX_SAMPLE_NAME_SIZE - 1;
+		memcpy(sequence_names[number_of_samples], seq->name.s, nlen);
+		sequence_names[number_of_samples][nlen] = '\0';
+		number_of_samples++;
+
+		const char *s = seq->seq.s;
+		for (int i = 0; i < length_of_genome; i++)
+		{
+			unsigned char b = upper_no_n((unsigned char)s[i]);
+
+			char rg = ref_gaps[i];
+			if (rg != '*' && rg != (char)b)
+			{
+				ref_gaps[i] = '*';
+				num_snps_gaps++;
+			}
+
+			char rn = ref_nogaps[i];
+			if (rn == '-' && b != '-')
+			{
+				rn = (char)b;
+				ref_nogaps[i] = rn;
+			}
+			if (rn != '*' && b != '-' && rn != (char)b)
+			{
+				ref_nogaps[i] = '*';
+				num_snps_nogaps++;
+			}
+		}
+	}
+	kseq_destroy(seq);
+	gzclose(fp);
+
+	int *snp_locs_gaps = (int *)calloc((size_t)(num_snps_gaps + 1), sizeof(int));
+	int *snp_locs_nogaps = (int *)calloc((size_t)(num_snps_nogaps + 1), sizeof(int));
+	int cg = 0, cn = 0;
+	for (int i = 0; i < length_of_genome; i++)
+	{
+		if (ref_gaps[i] == '*') snp_locs_gaps[cg++] = i;
+		if (ref_nogaps[i] == '*') snp_locs_nogaps[cn++] = i;
+	}
+	free(ref_gaps);
+	free(ref_nogaps);
+
+	char **bases_gaps = (char **)malloc((size_t)num_snps_gaps * sizeof(char *));
+	char **bases_nogaps = (char **)malloc((size_t)num_snps_nogaps * sizeof(char *));
+	for (int i = 0; i < num_snps_gaps; i++)
+		bases_gaps[i] = (char *)calloc((size_t)(number_of_samples + 1), sizeof(char));
+	for (int i = 0; i < num_snps_nogaps; i++)
+		bases_nogaps[i] = (char *)calloc((size_t)(number_of_samples + 1), sizeof(char));
+
+	/* Pass 2: extract SNP bases for both modes in a single file scan */
+	fp = gzopen(filename, "r");
+	seq = kseq_init(fp);
+	int seq_idx = 0;
+	while ((l = kseq_read(seq)) >= 0)
+	{
+		const char *s = seq->seq.s;
+		for (int i = 0; i < num_snps_gaps; i++)
+		{
+			bases_gaps[i][seq_idx] = (char)upper_no_n((unsigned char)s[snp_locs_gaps[i]]);
+		}
+		for (int i = 0; i < num_snps_nogaps; i++)
+		{
+			bases_nogaps[i][seq_idx] = (char)upper_no_n((unsigned char)s[snp_locs_nogaps[i]]);
+		}
+		seq_idx++;
+	}
+	kseq_destroy(seq);
+	gzclose(fp);
+
+	int *internal_nodes = (int *)calloc((size_t)number_of_samples, sizeof(int));
+	char base_fn[MAX_FILENAME_SIZE];
+	strip_directory_from_filename(filename, base_fn);
+
+	char fn_gaps[MAX_FILENAME_SIZE];
+	memcpy(fn_gaps, base_fn, MAX_FILENAME_SIZE);
+	concat_strings_created_with_malloc(fn_gaps, ".gaps");
+
+	create_vcf_file(fn_gaps, snp_locs_gaps, num_snps_gaps, bases_gaps, sequence_names, number_of_samples, internal_nodes, 1, length_of_genome);
+	create_phylip_of_snp_sites(fn_gaps, num_snps_gaps, bases_gaps, sequence_names, number_of_samples, internal_nodes);
+	create_fasta_of_snp_sites(fn_gaps, num_snps_gaps, bases_gaps, sequence_names, number_of_samples, internal_nodes);
+	create_csv_of_snp_sites(fn_gaps, num_snps_gaps, bases_gaps, sequence_names, number_of_samples);
+
+	create_vcf_file(base_fn, snp_locs_nogaps, num_snps_nogaps, bases_nogaps, sequence_names, number_of_samples, internal_nodes, 1, length_of_genome);
+	create_phylip_of_snp_sites(base_fn, num_snps_nogaps, bases_nogaps, sequence_names, number_of_samples, internal_nodes);
+	create_fasta_of_snp_sites(base_fn, num_snps_nogaps, bases_nogaps, sequence_names, number_of_samples, internal_nodes);
+
+	for (int i = 0; i < num_snps_gaps; i++) free(bases_gaps[i]);
+	for (int i = 0; i < num_snps_nogaps; i++) free(bases_nogaps[i]);
+	free(bases_gaps);
+	free(bases_nogaps);
+	for (int i = 0; i < number_of_samples; i++) free(sequence_names[i]);
+	free(sequence_names);
+	free(internal_nodes);
+	free(snp_locs_gaps);
+	free(snp_locs_nogaps);
+	return 1;
+}
 
 void build_snp_locations(int snp_locations[], char reference_sequence[])
 {

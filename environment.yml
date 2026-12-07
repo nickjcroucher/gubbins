@@ -22,7 +22,7 @@ dependencies:
   - llvm
 # algorithm
   - scipy
-  - dendropy>=5.0
+  - treeswift>=1.1.45
   - biopython
   - multiprocess
   - numpy

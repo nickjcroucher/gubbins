@@ -38,6 +38,7 @@ void create_vcf_file(char filename[], int snp_locations[],int number_of_snps, ch
 	char extension[5] = {".vcf"};
 	concat_strings_created_with_malloc(base_filename,extension);
 	vcf_file_pointer=fopen(base_filename, "w");
+	setvbuf(vcf_file_pointer, NULL, _IOFBF, 1 << 20);
 	output_vcf_header(vcf_file_pointer,sequence_names, number_of_samples,internal_nodes,length_of_original_genome);
 	output_vcf_snps(vcf_file_pointer, bases_for_snps, snp_locations, number_of_snps, number_of_samples,internal_nodes,offset);
     fclose(vcf_file_pointer);
@@ -47,10 +48,50 @@ void create_vcf_file(char filename[], int snp_locations[],int number_of_snps, ch
 void output_vcf_snps(FILE * vcf_file_pointer, char ** bases_for_snps, int * snp_locations, int number_of_snps, int number_of_samples,int internal_nodes[], int offset)
 {
 	int i;
+	size_t buf_cap = (size_t)number_of_samples * 2 + 256;
+	char *row_buf = (char *)malloc(buf_cap);
 	for(i=0; i < number_of_snps; i++)
 	{
-		output_vcf_row(vcf_file_pointer, bases_for_snps[i], snp_locations[i], number_of_samples,internal_nodes, offset);
+		char *bases_for_snp = bases_for_snps[i];
+		char reference_base = bases_for_snp[0];
+		if(reference_base == '\0')
+		{
+			continue;
+		}
+		char alt_bases[30];
+		alternative_bases(reference_base, bases_for_snp, alt_bases, number_of_samples);
+
+		int pos = snp_locations[i] + offset;
+		char *p = row_buf;
+		*p++ = '1'; *p++ = '\t';
+		/* fast int to ascii */
+		char num_buf[16];
+		int nlen = 0;
+		unsigned int u = (unsigned int)pos;
+		do {
+			num_buf[nlen++] = (char)('0' + (u % 10));
+			u /= 10;
+		} while (u > 0);
+		while (nlen > 0) *p++ = num_buf[--nlen];
+
+		*p++ = '\t'; *p++ = '.'; *p++ = '\t';
+		*p++ = reference_base; *p++ = '\t';
+		size_t alt_len = strlen(alt_bases);
+		memcpy(p, alt_bases, alt_len);
+		p += alt_len;
+		memcpy(p, "\t.\t.\t.\tAB\t", 10);
+		p += 10;
+
+		for(int s = 0; s < number_of_samples; s++)
+		{
+			if(internal_nodes[s] == 1) continue;
+			*p++ = bases_for_snp[s];
+			if(s + 1 != number_of_samples) *p++ = '\t';
+		}
+		*p++ = '\n';
+		fwrite(row_buf, 1, (size_t)(p - row_buf), vcf_file_pointer);
 	}
+	free(row_buf);
 }
 
 void output_vcf_header( FILE * vcf_file_pointer, char ** sequence_names, int number_of_samples,int internal_nodes[], int length_of_original_genome)

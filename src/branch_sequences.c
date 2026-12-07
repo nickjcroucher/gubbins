@@ -725,9 +725,9 @@ int extend_lower_part_of_window(int starting_coord, int initial_min_coord, int g
 
 int get_blocks(int ** block_coordinates, int genome_size,int * snp_site_coords,int number_of_branch_snps, int window_size, int cutoff, char * original_sequence, int * snp_locations, int number_of_snps)
 {
-    // Set up the window counter with 1 value per base in the branch
+    // Set up the difference array for O(1) window pileup updates
     int * window_count;
-    window_count = (int *) calloc((genome_size+1),sizeof(int));
+    window_count = (int *) calloc((genome_size+2),sizeof(int));
 
     // Integer array with location of gaps
     int8_t * gaps_in_original_genome_space;
@@ -741,13 +741,12 @@ int get_blocks(int ** block_coordinates, int genome_size,int * snp_site_coords,i
         }
     }
 
-    // create the pileup of the snps and their sphere of influence
+    // create the pileup of the snps and their sphere of influence using a difference array
     int snp_counter = 0;
     int min_postion = genome_size;
     int max_position = 0;
     for(snp_counter = 0; snp_counter < number_of_branch_snps; snp_counter++)
     {
-        int j = 0;
         // Lower bound of the window around a snp
         int snp_sliding_window_counter = snp_site_coords[snp_counter]-(window_size/2);
 
@@ -783,9 +782,10 @@ int get_blocks(int ** block_coordinates, int genome_size,int * snp_site_coords,i
           max_position= max_snp_sliding_window_counter;
         }
 
-        for(j = snp_sliding_window_counter; j < max_snp_sliding_window_counter; j++)
+        if(snp_sliding_window_counter < max_snp_sliding_window_counter)
         {
-            window_count[j] += 1;
+            window_count[snp_sliding_window_counter] += 1;
+            window_count[max_snp_sliding_window_counter] -= 1;
         }
         
     }
@@ -793,12 +793,14 @@ int get_blocks(int ** block_coordinates, int genome_size,int * snp_site_coords,i
     int number_of_blocks = 0;
     int in_block = 0;
     int block_lower_bound = 0;
-    // Scan across the pileup and record where blocks are above the cutoff
+    // Prefix-sum scan across the pileup and record where blocks are above the cutoff
     int i;
+    int running_count = 0;
     for(i = min_postion; i <= max_position; i++)
     {
+        running_count += window_count[i];
         // Just entered the start of a block
-        if(window_count[i] > cutoff && in_block == 0)
+        if(running_count > cutoff && in_block == 0)
         {
             block_lower_bound = i;
             in_block = 1;
@@ -815,7 +817,7 @@ int get_blocks(int ** block_coordinates, int genome_size,int * snp_site_coords,i
               in_block = 0;
           }
           // Just left a block
-          else if(window_count[i] <= cutoff)
+          else if(running_count <= cutoff)
           {
               block_coordinates[0][number_of_blocks] = block_lower_bound;
               block_coordinates[1][number_of_blocks] = i-1;
@@ -826,10 +828,11 @@ int get_blocks(int ** block_coordinates, int genome_size,int * snp_site_coords,i
 
     }
 
-    // Move blocks inwards to next SNP
+    // Move blocks inwards to next SNP using binary search
     for(i = 0; i < number_of_blocks; i++)
     {
-        for(snp_counter = 0; snp_counter < number_of_branch_snps; snp_counter++)
+        int s_idx = find_starting_index(block_coordinates[0][i], snp_site_coords, 0, number_of_branch_snps);
+        for(snp_counter = s_idx; snp_counter < number_of_branch_snps; snp_counter++)
         {
             if(snp_site_coords[snp_counter] >= block_coordinates[0][i] )
             {
@@ -838,7 +841,9 @@ int get_blocks(int ** block_coordinates, int genome_size,int * snp_site_coords,i
             }
         }
 
-        for(snp_counter = number_of_branch_snps-1; snp_counter >= 0 ; snp_counter--)
+        int e_idx = find_starting_index(block_coordinates[1][i], snp_site_coords, 0, number_of_branch_snps);
+        if(e_idx + 1 < number_of_branch_snps) e_idx++;
+        for(snp_counter = e_idx; snp_counter >= 0 ; snp_counter--)
         {
             if(snp_site_coords[snp_counter] <= block_coordinates[1][i] )
             {
@@ -1092,22 +1097,23 @@ double calculate_threshold(int branch_genome_size, int window_size, float uncorr
 
 int calculate_cutoff(int branch_genome_size, int window_size, int num_branch_snps, int min_snps, float uncorrected_p_value)
 {
-	double threshold = 0.0;
-	int cutoff = 0;
-	double pvalue = 0.0;
-	double part1, part2, part3 = 0.0;
-	
-	threshold = calculate_threshold(branch_genome_size,
+	double threshold = calculate_threshold(branch_genome_size,
                                     window_size,
                                     uncorrected_p_value);
+	int cutoff = 0;
+	double pvalue = 0.0;
+	double p = (num_branch_snps * 1.0) / branch_genome_size;
+	double log10_p = log10(p);
+	double log10_1_p = log10(1.0 - p);
+	double log_comb = 0.0;
 	
 	while(pvalue <= threshold)
 	{
-		part1 = reduce_factorial(window_size,cutoff)-reduce_factorial(cutoff,cutoff);
-		part2 = log10((num_branch_snps*1.0)/branch_genome_size)*cutoff;
-		part3 = log10(1.0-((num_branch_snps*1.0)/branch_genome_size))*(window_size-cutoff);
-		pvalue = pvalue + pow(10,(part1 + part2 + part3));
+		double part2 = log10_p * cutoff;
+		double part3 = log10_1_p * (window_size - cutoff);
+		pvalue = pvalue + pow(10.0, (log_comb + part2 + part3));
 		cutoff++;
+		log_comb += log10((double)(window_size - cutoff + 1)) - log10((double)cutoff);
 	}
 	cutoff--;
 
@@ -1122,32 +1128,31 @@ int calculate_cutoff(int branch_genome_size, int window_size, int num_branch_snp
         return 0; // In this case, it is impossible to call recombinations on the branch
     }
     
-//    printf("Window size %i cutoff %i num_snps %i\n", window_size,cutoff,num_branch_snps);
-    
 	return cutoff;
 }
 
 int p_value_test(int branch_genome_size, int window_size, int num_branch_snps, int block_snp_count, int min_snps, float uncorrected_p_value)
 {
-	double threshold = 0.0;
-	int cutoff = 0;
-	double pvalue = 0.0;
-	double part1, part2, part3 = 0.0;
-	
 	if( block_snp_count < min_snps)
 	{
 		return 0;	
 	}
 	
-	threshold = uncorrected_p_value/branch_genome_size;
+	double threshold = uncorrected_p_value / branch_genome_size;
+	int cutoff = 0;
+	double pvalue = 0.0;
+	double p = (num_branch_snps * 1.0) / branch_genome_size;
+	double log10_p = log10(p);
+	double log10_1_p = log10(1.0 - p);
+	double log_comb = 0.0;
 	
 	while( cutoff < block_snp_count)
 	{
-		part1 = reduce_factorial(window_size,cutoff)-reduce_factorial(cutoff,cutoff);
-		part2 = log10((num_branch_snps*1.0)/branch_genome_size)*cutoff;
-		part3 = log10(1.0-((num_branch_snps*1.0)/branch_genome_size))*(window_size-cutoff);
-		pvalue = pvalue + pow(10,(part1 + part2 + part3));
+		double part2 = log10_p * cutoff;
+		double part3 = log10_1_p * (window_size - cutoff);
+		pvalue = pvalue + pow(10.0, (log_comb + part2 + part3));
 		cutoff++;
+		log_comb += log10((double)(window_size - cutoff + 1)) - log10((double)cutoff);
 	}
 	
 	// There should be rounding here to 10 decimal places
@@ -1227,48 +1232,95 @@ double get_block_likelihood(int branch_genome_size, int number_of_branch_snps, i
   return (part1+part2+part3+part4)*-1;
 }
 
+static int cmp_interval(const void *a, const void *b)
+{
+    const int *ia = (const int *)a;
+    const int *ib = (const int *)b;
+    if (ia[0] != ib[0]) return (ia[0] < ib[0]) ? -1 : 1;
+    return (ia[1] < ib[1]) ? -1 : (ia[1] > ib[1] ? 1 : 0);
+}
+
 int calculate_genome_length_excluding_blocks_and_gaps(char * sequence, int length_of_sequence, int ** block_coordinates, int num_blocks)
 {
     int genome_length = length_of_sequence;
-    
-    // Process list of recombinations
-    int j = 0;
-    int * filtered_start_coords;
-    int * filtered_end_coords;
+    int (*intervals)[2] = (int (*)[2])malloc((size_t)(num_blocks > 0 ? num_blocks : 1) * sizeof(int[2]));
     int num_filtered_blocks = 0;
-    filtered_start_coords = (int *) calloc(num_blocks,sizeof(int));
-    filtered_end_coords = (int *) calloc(num_blocks,sizeof(int));
-    for(j = 0; j<num_blocks; j++)
+    for(int j = 0; j < num_blocks; j++)
     {
         if(block_coordinates[0][j] != -1)
         {
-          filtered_start_coords[num_filtered_blocks] = block_coordinates[0][j];
-          filtered_end_coords[num_filtered_blocks] = block_coordinates[1][j];
-          num_filtered_blocks++;
+            intervals[num_filtered_blocks][0] = block_coordinates[0][j];
+            intervals[num_filtered_blocks][1] = block_coordinates[1][j];
+            num_filtered_blocks++;
         }
     }
-  
-    int i = 0;
-    for(i = 0; i<length_of_sequence; i++)
+
+    if (num_filtered_blocks == 0)
     {
-        if(sequence[i] == 'N' || sequence[i] == '-')
+        for(int i = 0; i < length_of_sequence; i++)
         {
-            genome_length--;
+            if(sequence[i] == 'N' || sequence[i] == '-') genome_length--;
         }
-        else
+        free(intervals);
+        return genome_length;
+    }
+
+    qsort(intervals, (size_t)num_filtered_blocks, sizeof(int[2]), cmp_interval);
+    int overlapping = 0;
+    for (int j = 1; j < num_filtered_blocks; j++)
+    {
+        if (intervals[j][0] <= intervals[j - 1][1])
         {
-            for(j = 0; j<num_filtered_blocks; j++)
+            overlapping = 1;
+            break;
+        }
+    }
+
+    if (!overlapping)
+    {
+        int pos = 0;
+        for (int j = 0; j < num_filtered_blocks; j++)
+        {
+            int s = intervals[j][0];
+            int e = intervals[j][1];
+            if (s < 0) s = 0;
+            if (e >= length_of_sequence) e = length_of_sequence - 1;
+            for (; pos < s; pos++)
             {
-                if (i >= filtered_start_coords[j] && i <= filtered_end_coords[j])
+                if (sequence[pos] == 'N' || sequence[pos] == '-') genome_length--;
+            }
+            if (e >= s)
+            {
+                genome_length -= (e - s + 1);
+                pos = e + 1;
+            }
+        }
+        for (; pos < length_of_sequence; pos++)
+        {
+            if (sequence[pos] == 'N' || sequence[pos] == '-') genome_length--;
+        }
+    }
+    else
+    {
+        for(int i = 0; i < length_of_sequence; i++)
+        {
+            if(sequence[i] == 'N' || sequence[i] == '-')
+            {
+                genome_length--;
+            }
+            else
+            {
+                for(int j = 0; j < num_filtered_blocks; j++)
                 {
-                    genome_length--;
+                    if (i >= intervals[j][0] && i <= intervals[j][1])
+                    {
+                        genome_length--;
+                    }
                 }
             }
         }
     }
 
-    free(filtered_start_coords);
-    free(filtered_end_coords);
-  
+    free(intervals);
     return genome_length;
 }

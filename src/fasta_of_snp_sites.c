@@ -38,7 +38,10 @@ void create_fasta_of_snp_sites(char filename[], int number_of_snps, char ** base
 	char extension[16] = {".snp_sites.aln"};
 	concat_strings_created_with_malloc(base_filename,extension);
 	fasta_file_pointer = fopen(base_filename, "w");
+	setvbuf(fasta_file_pointer, NULL, _IOFBF, 1 << 20);
 	
+	size_t max_buf = (size_t)number_of_snps + (size_t)(number_of_snps / FASTA_LINE_LENGTH) + 4;
+	char *row_buf = (char *)malloc(max_buf);
 	for(sample_counter=0; sample_counter< number_of_samples; sample_counter++)
 	{
 		if(internal_nodes[sample_counter] == 1)
@@ -46,16 +49,19 @@ void create_fasta_of_snp_sites(char filename[], int number_of_snps, char ** base
 			continue;
 		}
 		fprintf( fasta_file_pointer, ">%s\n", sequence_names[sample_counter]);
+		size_t pos = 0;
 		for(snp_counter=0; snp_counter< number_of_snps; snp_counter++)
 		{
 			if(snp_counter > 0 && snp_counter % FASTA_LINE_LENGTH == 0)
 			{
-				fprintf( fasta_file_pointer, "\n");
+				row_buf[pos++] = '\n';
 			}
-			fprintf( fasta_file_pointer, "%c", bases_for_snps[snp_counter][sample_counter]);
+			row_buf[pos++] = bases_for_snps[snp_counter][sample_counter];
 		}
-		fprintf( fasta_file_pointer, "\n");
+		row_buf[pos++] = '\n';
+		fwrite(row_buf, 1, pos, fasta_file_pointer);
 	}
+	free(row_buf);
   fclose(fasta_file_pointer);
 	free(base_filename);
 }

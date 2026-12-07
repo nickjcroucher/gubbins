@@ -234,26 +234,26 @@ int detect_snps(char reference_sequence[], char filename[], int length_of_genome
 char * read_line(char sequence[], FILE * pFilePtr)
 {
     char *pcRes = NULL;
-    long lineLength = 0;
-    char current_line_buffer[MAX_READ_BUFFER] = {0};
+    size_t seq_len = strlen(sequence);
+    size_t seq_cap = seq_len + MAX_READ_BUFFER;
+    char current_line_buffer[MAX_READ_BUFFER];
 
-    while((pcRes = fgets(current_line_buffer, sizeof(current_line_buffer), pFilePtr))  != NULL)
+    while((pcRes = fgets(current_line_buffer, sizeof(current_line_buffer), pFilePtr)) != NULL)
     {
-        if(size_of_string(sequence) > 0)
+        size_t chunk_len = strlen(current_line_buffer);
+        if (seq_len + chunk_len + 1 > seq_cap)
         {
-            sequence = realloc(sequence, sizeof(char)*(size_of_string(sequence) + size_of_string(current_line_buffer) + 2) );
+            seq_cap = (seq_len + chunk_len + 1) * 2;
+            sequence = realloc(sequence, seq_cap);
         }
-        concat_strings_created_with_malloc(sequence,current_line_buffer);
-        current_line_buffer[0] = '\0';
-        lineLength = size_of_string(sequence);
-        //if end of line character is found then exit from loop
+        memcpy(sequence + seq_len, current_line_buffer, chunk_len + 1);
+        seq_len += chunk_len;
 
-        if((sequence)[lineLength] == '\n' || (sequence)[lineLength] == '\0')
+        if(seq_len > 0 && sequence[seq_len - 1] == '\n')
         {
             break;
         }
     }
-
 
     return sequence;
 }

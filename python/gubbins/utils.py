@@ -190,6 +190,18 @@ def process_sequence_names(name):
     new_name = name.replace("#","_").replace(":","_")
     return new_name
     
+def open_fasta(filename):
+    """Opens a FASTA file for reading, skipping any ';' comment lines
+    before the first record (the comment form of the original FASTA format)"""
+    handle = open(filename, 'r')
+    position = handle.tell()
+    line = handle.readline()
+    while line.startswith(';'):
+        position = handle.tell()
+        line = handle.readline()
+    handle.seek(position)
+    return handle
+
 def extend_args(var,add):
     """Add an argument to a list for software input"""
     if var is None:

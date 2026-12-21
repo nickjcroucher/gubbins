@@ -19,6 +19,10 @@ class TestValidateInputFastaFile(unittest.TestCase):
         validate_fasta = ValidateFastaAlignment(os.path.join(data_dir, 'multiple_recombinations.aln'))
         self.assertTrue(validate_fasta.is_input_fasta_file_valid())
 
+    def test_valid_fasta_file_with_leading_comment_lines(self):
+        validate_fasta = ValidateFastaAlignment(os.path.join(data_dir, 'multiple_recombinations_leading_comments.aln'))
+        self.assertTrue(validate_fasta.is_input_fasta_file_valid())
+
     def test_does_each_sequence_have_a_name(self):
         validate_fasta = ValidateFastaAlignment(os.path.join(data_dir, 'sequence_without_a_name.fa'))
         self.assertFalse(validate_fasta.does_each_sequence_have_a_name_and_genomic_data())

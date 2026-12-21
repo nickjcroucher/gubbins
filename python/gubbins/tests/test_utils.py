@@ -11,6 +11,7 @@ import subprocess
 import re
 import io
 from contextlib import redirect_stdout
+from Bio import AlignIO
 from gubbins import common, utils
 
 modules_dir = os.path.dirname(os.path.abspath(utils.__file__))
@@ -52,6 +53,15 @@ class TestUtilities(unittest.TestCase):
         common.check_and_fix_window_size(arguments)
         assert arguments.min_window_size == 10
         assert arguments.max_window_size == 20
+
+    def test_open_fasta_skips_leading_comment_lines(self):
+        def read_records(filename):
+            with utils.open_fasta(filename) as handle:
+                return [(record.id, str(record.seq)) for record in AlignIO.read(handle, 'fasta')]
+        plain_records = read_records(os.path.join(data_dir, 'multiple_recombinations.aln'))
+        commented_records = read_records(os.path.join(data_dir, 'multiple_recombinations_leading_comments.aln'))
+        assert len(plain_records) == 10
+        assert commented_records == plain_records
 
     def test_which(self):
         # the location of ls varies depending on OS so just check end

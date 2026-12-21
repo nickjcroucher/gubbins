@@ -32,6 +32,8 @@ from Bio import Phylo
 from Bio import SeqIO
 from Bio.Align import MultipleSeqAlignment
 from Bio.Seq import Seq
+# Gubbins imports
+from gubbins.utils import open_fasta
 
 # command line parsing
 def get_options():
@@ -88,7 +90,8 @@ if __name__ == "__main__":
             rec_end.append(int(info[4]))
     
     # Read in alignment and identify recombinations
-    alignment = AlignIO.read(args.aln,'fasta')
+    with open_fasta(args.aln) as aln_file:
+      alignment = AlignIO.read(aln_file,'fasta')
     for (start,end) in zip(rec_start,rec_end):
       if start >= args.start and end <= args.end:
         out_fn = 'locus_' + str(start) + '_' + str(end) + '.aln'

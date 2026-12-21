@@ -30,6 +30,8 @@ from Bio import SeqIO
 from Bio.Align import MultipleSeqAlignment
 from Bio.Seq import Seq
 from Bio.Seq import MutableSeq
+# Gubbins imports
+from gubbins.utils import open_fasta
 
 # command line parsing
 def get_options():
@@ -65,7 +67,8 @@ if __name__ == "__main__":
     
     # Read in alignment
     overall_taxon_list = []
-    alignment = AlignIO.read(args.aln,'fasta')
+    with open_fasta(args.aln) as aln_file:
+        alignment = AlignIO.read(aln_file,'fasta')
     for taxon in alignment:
         overall_taxon_list.append(taxon.id)
         taxon.seq = MutableSeq(taxon.seq)

@@ -31,6 +31,8 @@ from Bio import Phylo
 from Bio import SeqIO
 from Bio.Align import MultipleSeqAlignment
 from Bio.Seq import Seq
+# Gubbins imports
+from gubbins.utils import open_fasta
 
 # command line parsing
 def get_options():
@@ -80,7 +82,8 @@ if __name__ == "__main__":
     output_aln_name = args.out + '.aln'
     names_in_alignment = set()
     with open(output_aln_name,'w') as out_aln:
-        alignment = AlignIO.read(args.aln,'fasta')
+        with open_fasta(args.aln) as aln_file:
+            alignment = AlignIO.read(aln_file,'fasta')
         for taxon in alignment:
             names_in_alignment.add(taxon.id)
             if taxon.id in subset:

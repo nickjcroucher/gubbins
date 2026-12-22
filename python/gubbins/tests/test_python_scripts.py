@@ -82,6 +82,20 @@ class TestPythonScripts(unittest.TestCase):
         assert self.md5_check(out_aln, test_aln)
         os.remove(out_aln)
 
+    ## Test the masking aln script with comment lines before the first sequence
+    def test_masking_aln_with_leading_comments(self):
+        multiple_aln = os.path.join(data_dir, "multiple_recombinations_leading_comments.aln")
+        multiple_gff = os.path.join(data_dir, "multiple_recombinations_gubbins.recombination_predictions.gff")
+        out_aln = os.path.join(data_dir, "multiple_recombinations_leading_comments_mask.aln")
+        ## Get the test file
+        test_aln = os.path.join(data_dir, "masking_multiple.aln")
+        # Script name
+        mask_cmd = "mask_gubbins_aln.py --aln " + multiple_aln +\
+            " --gff " + multiple_gff + " --out " + out_aln +  " --out-fmt fasta"
+        subprocess.check_call(mask_cmd, shell=True)
+        assert self.md5_check(out_aln, test_aln)
+        os.remove(out_aln)
+
     ## Test the ska alignment generator 
     def test_generate_ska_alignment(self):
         exit_code = 1

@@ -6,6 +6,8 @@ import hashlib
 from Bio import AlignIO
 from Bio.Align import MultipleSeqAlignment
 from collections import defaultdict
+# Gubbins imports
+from gubbins.utils import open_fasta
 
 
 class PreProcessFasta(object):
@@ -17,7 +19,7 @@ class PreProcessFasta(object):
 
     def hash_sequences(self):
         sequence_hash_to_taxa = defaultdict(list)
-        with open(self.input_filename) as input_handle:
+        with open_fasta(self.input_filename) as input_handle:
             alignments = AlignIO.parse(input_handle, "fasta")
             for alignment in alignments:
                 for record in alignment:
@@ -33,7 +35,7 @@ class PreProcessFasta(object):
 
     def calculate_sequences_missing_data_percentage(self):
         sequences_to_missing_data = {}
-        with open(self.input_filename) as input_handle:
+        with open_fasta(self.input_filename) as input_handle:
             alignments = AlignIO.parse(input_handle, "fasta")
             for alignment in alignments:
                 for record in alignment:
@@ -87,7 +89,7 @@ class PreProcessFasta(object):
         else:
             taxa_to_remove = self.taxa_of_duplicate_sequences() + self.taxa_missing_too_much_data()
 
-        with open(self.input_filename) as input_handle:
+        with open_fasta(self.input_filename) as input_handle:
             alignments = AlignIO.parse(input_handle, "fasta")
             output_alignments = []
             number_of_included_alignments = 0
@@ -106,7 +108,7 @@ class PreProcessFasta(object):
 
     def get_sequence_names(self):
         sequence_names = []
-        with open(self.input_filename) as input_handle:
+        with open_fasta(self.input_filename) as input_handle:
             alignments = AlignIO.parse(input_handle, "fasta")
             for alignment in alignments:
                 for record in alignment:

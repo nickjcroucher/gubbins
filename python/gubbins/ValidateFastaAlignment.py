@@ -8,7 +8,7 @@ from Bio import AlignIO
 from collections import Counter
 from Bio.Align import MultipleSeqAlignment
 # Gubbins imports
-from gubbins.utils import process_sequence_names
+from gubbins.utils import process_sequence_names, open_fasta
 
 class ValidateFastaAlignment(object):
 
@@ -31,7 +31,7 @@ class ValidateFastaAlignment(object):
       return True
 
     def does_each_sequence_have_a_name_and_genomic_data(self):
-      with open(self.input_filename, "r") as input_handle:
+      with open_fasta(self.input_filename) as input_handle:
         alignments = AlignIO.parse(input_handle, "fasta")
         number_of_sequences = 0
         for alignment in alignments:
@@ -50,7 +50,7 @@ class ValidateFastaAlignment(object):
 
     def does_each_sequence_have_the_same_length(self):
       try:
-        with open(self.input_filename) as input_handle:
+        with open_fasta(self.input_filename) as input_handle:
           alignments = AlignIO.parse(input_handle, "fasta")
           sequence_length = -1
           for alignment in alignments:
@@ -68,7 +68,7 @@ class ValidateFastaAlignment(object):
 
     def are_sequence_names_unique(self):
         any_modified_names = False
-        with open(self.input_filename) as input_handle:
+        with open_fasta(self.input_filename) as input_handle:
             alignment = AlignIO.read(input_handle, "fasta")
             sequence_names = []
             for record in alignment:

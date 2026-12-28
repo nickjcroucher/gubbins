@@ -92,8 +92,9 @@ def calculate_pij(branch_length,rate_matrix):
 
 # Create an instanteous rate matrix
 def create_rate_matrix(f, r):
-    #convert f and r to Q matrix
-    rm=numpy.array([[0, f[0]*r[1], f[0]*r[2], f[0]*r[3]],[f[1]*r[0], 0, f[1]*r[3],f[1]*r[4]],[f[2]*r[1], f[2]*r[3], 0, f[2]*r[5]],[f[3]*r[2], f[3]*r[4], f[3]*r[5], 0]])
+    #convert f and r to Q matrix: the rate from i to j is the exchangeability of i and j
+    #multiplied by the frequency of j, with r ordered as ac ag at cg ct gt
+    rm=numpy.array([[0, f[1]*r[0], f[2]*r[1], f[3]*r[2]],[f[0]*r[0], 0, f[2]*r[3], f[3]*r[4]],[f[0]*r[1], f[1]*r[3], 0, f[3]*r[5]],[f[0]*r[2], f[1]*r[4], f[2]*r[5], 0]])
 
     rm[0][0]=numpy.sum(rm[0])*-1
     rm[1][1]=numpy.sum(rm[1])*-1
